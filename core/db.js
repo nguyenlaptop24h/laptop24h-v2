@@ -61,8 +61,34 @@ export function onSnapshot(collection, callback) {
   return () => ref.off('value');
 }
 
+// ---- Nhật ký thay đổi phiếu sửa (ai sửa + sửa gì) ----
+function _who() {
+  try { const u = JSON.parse(sessionStorage.getItem('laptop24h_user') || '{}'); return u.name || u.username || ''; }
+  catch (e) { return ''; }
+}
+// Các trường của phiếu sửa được theo dõi thay đổi, kèm nhãn hiển thị.
+const REPAIR_LOG_FIELDS = {
+  status: 'Trạng thái', techName: 'KTV', repairRequest: 'Nội dung sửa',
+  initialCondition: 'Tình trạng ban đầu', cost: 'Chi phí', deposit: 'Đặt cọc',
+  partsCost: 'Vốn linh kiện', discount: 'Giảm giá', deliveredDate: 'Ngày giao',
+  completedDate: 'Ngày hoàn thành', warranty: 'Bảo hành', paymentStatus: 'Thanh toán',
+  customerName: 'Khách hàng', phone: 'SĐT', device: 'Thiết bị', serial: 'Serial',
+  cpu: 'CPU', ram: 'RAM', ssd: 'SSD', vga: 'VGA', internalNote: 'Ghi chú nội bộ'
+};
+function _diffRepair(oldObj, data) {
+  const out = [];
+  oldObj = oldObj || {};
+  for (const k in REPAIR_LOG_FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(data, k)) continue;
+    const a = String(oldObj[k] == null ? '' : oldObj[k]);
+    const b = String(data[k] == null ? '' : data[k]);
+    if (a !== b) out.push({ f: REPAIR_LOG_FIELDS[k], from: a, to: b });
+  }
+  return out;
+}
+
 export function addItem(collection, data) {
-  return db.ref(branchPath(collection)).push({ ...data, createdAt: Date.now() });
+  return db.ref(branchPath(collection)).push({ ...data, createdAt: Date.now(), createdBy: _who() });
 }
 
 // Sinh trước một Firebase push id (client-side, CHƯA ghi dữ liệu).
@@ -73,11 +99,27 @@ export function newKey(collection) {
 
 // Ghi phiếu vào đúng Key đã biết trước (tạo mới hoặc ghi đè toàn bộ).
 export function setItem(collection, key, data) {
-  return db.ref(branchPath(collection) + '/' + key).set({ ...data, createdAt: data.createdAt || Date.now() });
+  return db.ref(branchPath(collection) + '/' + key).set({ ...data, createdAt: data.createdAt || Date.now(), createdBy: data.createdBy || _who() });
 }
 
-export function updateItem(collection, key, data) {
-  return db.ref(branchPath(collection) + '/' + key).update({ ...data, updatedAt: Date.now() });
+export async function updateItem(collection, key, data) {
+  const ref = db.ref(branchPath(collection) + '/' + key);
+  const by = _who();
+  const base = { ...data, updatedAt: Date.now(), updatedBy: by };
+  // Phiếu sửa: ghi lại AI sửa + SỬA GÌ vào mảng history của phiếu.
+  if (collection === 'repairs') {
+    try {
+      const snap = await ref.once('value');
+      const old = snap.val() || {};
+      const changes = _diffRepair(old, data);
+      if (changes.length) {
+        const hist = Array.isArray(old.history) ? old.history.slice(-49) : [];
+        hist.push({ at: Date.now(), by: by, ch: changes });
+        base.history = hist;
+      }
+    } catch (e) {}
+  }
+  return ref.update(base);
 }
 
 export function deleteItem(collection, key) {
