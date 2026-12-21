@@ -106,8 +106,10 @@ export async function mount(container) {
       const p = it.invkey ? invItems.find(x => x._key === it.invkey) : null;
       const nm = it.name || '—';
       const q = it.qty || it.quantity || 1;
-      if (!p) return '• ' + nm + ' (x' + q + ')\n   Giá vốn: ' + formatVND(it.cost || 0) + '\n   (bán ngoài kho)';
-      return '• ' + nm + ' (x' + q + ')\n   Giá vốn: ' + formatVND(p.cost || 0) + '\n   Danh mục: ' + catPath(p.categoryKey) + '\n   Tồn kho: ' + (p.stock || 0);
+      // Giá vốn CHỐT theo đơn đã lưu (it.cost); chỉ lấy vốn kho khi đơn chưa lưu vốn.
+      var _vc = (it.cost != null) ? it.cost : (p ? (p.cost || 0) : 0);
+      if (!p) return '• ' + nm + ' (x' + q + ')\n   Giá vốn: ' + formatVND(_vc) + '\n   (bán ngoài kho)';
+      return '• ' + nm + ' (x' + q + ')\n   Giá vốn: ' + formatVND(_vc) + '\n   Danh mục: ' + catPath(p.categoryKey) + '\n   Tồn kho: ' + (p.stock || 0);
     }).join('\n');
   }
 

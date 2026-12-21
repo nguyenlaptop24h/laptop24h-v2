@@ -177,7 +177,7 @@ export async function mount(container) {
     _chartInstance = null;
     const _pbk = productByKey || {};
     const repProfitOf = r => (r.cost||0) - (r.partsCost||0) - (r.discount||0);
-    const saleProfitOf = sl => { let cap=0; (sl.items||[]).forEach(it=>{ const prod=it.invkey?_pbk[it.invkey]:null; const cost=(prod&&prod.cost!=null)?prod.cost:(it.cost||0); cap += (it.qty||it.quantity||1)*cost; }); return (sl.total||0) - cap; };
+    const saleProfitOf = sl => { let cap=0; (sl.items||[]).forEach(it=>{ const prod=it.invkey?_pbk[it.invkey]:null; const cost=(it.cost!=null)?it.cost:((prod&&prod.cost!=null)?prod.cost:0); cap += (it.qty||it.quantity||1)*cost; }); return (sl.total||0) - cap; };
 
     const diffDays = Math.ceil((to - from) / 86400000);
     const labels = [], repData = [], saleData = [], buckets = [];
@@ -415,7 +415,7 @@ export async function mount(container) {
       for (const sl of saleF) {
         for (const it of (sl.items||[])) {
           const prod = it.invkey ? productByKey[it.invkey] : null;
-          const cost = (prod && prod.cost != null) ? prod.cost : (it.cost || 0);
+          const cost = (it.cost != null) ? it.cost : ((prod && prod.cost != null) ? prod.cost : 0);
           saleCapital += (it.qty || it.quantity || 1) * cost;
         }
       }
@@ -456,7 +456,7 @@ export async function mount(container) {
         const factor = sub > 0 ? ((Number(sl.total)||0) / sub) : 0;   // phân bổ "Giảm thêm" cấp đơn
         for (const it of its) {
           const prod = it.invkey ? productByKey[it.invkey] : null;
-          const cost = (prod && prod.cost != null) ? prod.cost : (it.cost || 0);
+          const cost = (it.cost != null) ? it.cost : ((prod && prod.cost != null) ? prod.cost : 0);
           const qty  = (it.qty || it.quantity || 1);
           const gross = qty*(it.price||0);
           const net   = Math.max(0, qty*(it.price||0) - (it.discount||0)) * factor;
@@ -663,7 +663,11 @@ export async function mount(container) {
         if(!list.length){ body.innerHTML='<p style="color:#888;padding:10px">Không có phiếu nào trong kỳ này.</p>'; return; }
         const fmt=ms=>{const d=new Date(ms),p=n=>String(n).padStart(2,'0');return p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes());};
         const nNew=list.filter(o=>o.isNew).length, nUpd=list.length-nNew;
-        body.innerHTML='<div style="margin:2px 0 6px;color:#555;font-weight:600">'+list.length+' phiếu · 🆕 '+nNew+' tạo mới · ✏️ '+nUpd+' cập nhật</div><div style="overflow-x:auto"><table class="st-tbl"><thead><tr><th>Thời gian</th><th>Loại</th><th>Khách hàng</th><th>Thiết bị</th><th>KTV</th><th>Trạng thái</th></tr></thead><tbody>'+list.slice(0,300).map(o=>{const r=o.x;return '<tr><td style="white-space:nowrap">'+fmt(o.t)+'</td><td style="white-space:nowrap">'+(o.isNew?'🆕 Tạo mới':'✏️ Cập nhật')+'</td><td>'+esc(r.customerName)+'</td><td>'+esc(r.device)+'</td><td>'+esc(r.techName)+'</td><td>'+esc(r.status)+'</td></tr>';}).join('')+'</tbody></table></div>'+(list.length>300?'<p style="color:#888;padding:6px">Hiển thị 300 phiếu mới nhất.</p>':'');
+        const tr=v=>{v=String(v==null?'':v);return v.length>18?v.slice(0,18)+'…':(v||'∅');};
+        const lastH=r=>Array.isArray(r.history)&&r.history.length?r.history[r.history.length-1]:null;
+        const whoOf=o=>{const r=o.x;if(o.isNew)return esc(r.createdBy||'');const h=lastH(r);return esc(r.updatedBy||(h&&h.by)||'');};
+        const chOf=o=>{const r=o.x;if(o.isNew)return '🆕 <b>Tạo mới</b>';const h=lastH(r);if(!h||!h.ch||!h.ch.length)return '✏️ Cập nhật';return '✏️ '+h.ch.map(c=>'<b>'+esc(c.f)+'</b>: '+esc(tr(c.from))+' → '+esc(tr(c.to))).join(' · ');};
+        body.innerHTML='<div style="margin:2px 0 6px;color:#555;font-weight:600">'+list.length+' phiếu · 🆕 '+nNew+' tạo mới · ✏️ '+nUpd+' cập nhật</div><div style="overflow-x:auto"><table class="st-tbl"><thead><tr><th>Thời gian</th><th>Người</th><th>Loại / Nội dung thay đổi</th><th>Khách hàng</th><th>Thiết bị</th><th>Trạng thái</th></tr></thead><tbody>'+list.slice(0,300).map(o=>{const r=o.x;return '<tr><td style="white-space:nowrap">'+fmt(o.t)+'</td><td style="white-space:nowrap">'+whoOf(o)+'</td><td>'+chOf(o)+'</td><td>'+esc(r.customerName)+'</td><td>'+esc(r.device)+'</td><td>'+esc(r.status)+'</td></tr>';}).join('')+'</tbody></table></div>'+(list.length>300?'<p style="color:#888;padding:6px">Hiển thị 300 phiếu mới nhất.</p>':'');
       }
       content.querySelectorAll('.rh-p').forEach(b=>b.addEventListener('click',()=>{ _rhPeriod=b.dataset.p; content.querySelectorAll('.rh-p').forEach(x=>{x.className='btn btn--secondary rh-p';}); b.className='btn btn--primary rh-p'; renderRepairHistory(); }));
       renderRepairHistory();
