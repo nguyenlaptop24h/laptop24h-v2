@@ -1,4 +1,4 @@
-// modules/stats.js - Thong ke v13 (giavon theo SP: ghi so tai moi moc tren bieu do)
+// modules/stats.js - Thong ke v14 (nhan gia ban tren / gia von duoi, khong de nhau)
 import { registerRoute } from '../core/router.js';
 import { getAll } from '../core/db.js';
 import { formatVND } from '../core/ui.js';
@@ -781,12 +781,14 @@ export async function mount(container) {
               chart.data.datasets.forEach((ds,di)=>{
                 const meta = chart.getDatasetMeta(di);
                 if (meta.hidden) return;
-                const above = di===0;            // giá vốn: ghi phía trên; giá bán: phía dưới
+                // Giá bán (di=1) ghi phía TRÊN điểm, giá vốn (di=0) ghi phía DƯỚI điểm
+                // → hai nhãn tách ra hai hướng, không chồng lên nhau dù giá gần nhau.
+                const above = di===1;
                 ctx.fillStyle = ds.borderColor || '#333';
                 meta.data.forEach((pt,i)=>{
                   const v = ds.data[i]; if (v==null) return;
                   ctx.textBaseline = above ? 'bottom' : 'top';
-                  ctx.fillText(fmtShort(v), pt.x, pt.y + (above ? -7 : 7));
+                  ctx.fillText(fmtShort(v), pt.x, pt.y + (above ? -9 : 9));
                 });
               });
               ctx.restore();
@@ -799,7 +801,7 @@ export async function mount(container) {
               { label:'Giá bán', data:points.map(p=>p.unitPrice), borderColor:'#2196F3', backgroundColor:'#2196F3', tension:0, pointRadius:3, borderDash:[5,4], fill:false }
             ]},
             plugins:[dataLabelPlugin],
-            options:{ responsive:true, maintainAspectRatio:false, layout:{padding:{top:18,bottom:14}},
+            options:{ responsive:true, maintainAspectRatio:false, layout:{padding:{top:22,bottom:22}},
               plugins:{ legend:{position:'top'},
                 title:{ display:true, text:title, font:{size:13} },
                 tooltip:{ callbacks:{
