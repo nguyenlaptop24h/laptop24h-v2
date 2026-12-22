@@ -1,4 +1,4 @@
-// modules/stats.js - Thong ke v12 (giavon theo SP: bieu do theo thoi diem ban, loc von>0)
+// modules/stats.js - Thong ke v13 (giavon theo SP: ghi so tai moi moc tren bieu do)
 import { registerRoute } from '../core/router.js';
 import { getAll } from '../core/db.js';
 import { formatVND } from '../core/ui.js';
@@ -768,14 +768,38 @@ export async function mount(container) {
           try { if (_pcChart) _pcChart.destroy(); } catch(_){}
           _pcChart = null;
           const fmtD = ms => { const d=new Date(ms),p=n=>String(n).padStart(2,'0'); return p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear(); };
+          const fmtShort = v => v>=1e6?(v/1e6).toFixed(v>=1e7?0:1)+'tr':v>=1e3?(v/1e3).toFixed(0)+'K':String(v||0);
           const labels = points.map(p=>fmtD(p.ms));
+          // Plugin: ghi số ngay tại mỗi mốc (giá vốn phía trên, giá bán phía dưới)
+          const dataLabelPlugin = {
+            id:'pcDataLabels',
+            afterDatasetsDraw(chart){
+              const ctx = chart.ctx;
+              ctx.save();
+              ctx.font = '700 11px system-ui, Arial, sans-serif';
+              ctx.textAlign = 'center';
+              chart.data.datasets.forEach((ds,di)=>{
+                const meta = chart.getDatasetMeta(di);
+                if (meta.hidden) return;
+                const above = di===0;            // giá vốn: ghi phía trên; giá bán: phía dưới
+                ctx.fillStyle = ds.borderColor || '#333';
+                meta.data.forEach((pt,i)=>{
+                  const v = ds.data[i]; if (v==null) return;
+                  ctx.textBaseline = above ? 'bottom' : 'top';
+                  ctx.fillText(fmtShort(v), pt.x, pt.y + (above ? -7 : 7));
+                });
+              });
+              ctx.restore();
+            }
+          };
           _pcChart = new Chart(canvas.getContext('2d'), {
             type:'line',
             data:{ labels, datasets:[
               { label:'Giá vốn', data:points.map(p=>p.unitCost), borderColor:'#f44336', backgroundColor:'#f44336', tension:0, pointRadius:4, pointHoverRadius:6, fill:false },
               { label:'Giá bán', data:points.map(p=>p.unitPrice), borderColor:'#2196F3', backgroundColor:'#2196F3', tension:0, pointRadius:3, borderDash:[5,4], fill:false }
             ]},
-            options:{ responsive:true, maintainAspectRatio:false,
+            plugins:[dataLabelPlugin],
+            options:{ responsive:true, maintainAspectRatio:false, layout:{padding:{top:18,bottom:14}},
               plugins:{ legend:{position:'top'},
                 title:{ display:true, text:title, font:{size:13} },
                 tooltip:{ callbacks:{
