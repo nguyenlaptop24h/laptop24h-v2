@@ -1,4 +1,4 @@
-// modules/stats.js - Thong ke v11 (them giavon theo SP)
+// modules/stats.js - Thong ke v12 (giavon theo SP: bieu do theo thoi diem ban, loc von>0)
 import { registerRoute } from '../core/router.js';
 import { getAll } from '../core/db.js';
 import { formatVND } from '../core/ui.js';
@@ -428,7 +428,7 @@ export async function mount(container) {
           const gross = qty*(it.price||0);
           const net = Math.max(0, gross-(it.discount||0))*factor;
           const sp = _splitModel(nm);
-          pcLines.push({ yr, mo, name:nm, base:(sp.base||nm), cfg:sp.cfg, qty, unitCost, totCost:qty*unitCost, net, profit:net-qty*unitCost, ext:!it.invkey });
+          pcLines.push({ ms, yr, mo, name:nm, base:(sp.base||nm), cfg:sp.cfg, qty, unitCost, unitPrice:(it.price||0), totCost:qty*unitCost, net, profit:net-qty*unitCost, ext:!it.invkey });
         });
       });
 
@@ -685,6 +685,8 @@ export async function mount(container) {
               <input id="pc-search" class="search-input" placeholder="T&#236;m s&#7843;n ph&#7849;m..." style="width:180px">
             </div>
             <div id="pc-summary"></div>
+            <div id="pc-chart-hint" style="display:none;font-size:12px;color:#888;margin:2px 0 4px">Bi&#7875;u &#273;&#7891; gi&#225; v&#7889;n theo t&#7915;ng th&#7901;i &#273;i&#7875;m b&#225;n &mdash; m&#7895;i &#273;i&#7875;m l&#224; 1 phi&#7871;u b&#225;n.</div>
+            <div class="st-chart-wrap" id="pc-chart-wrap" style="display:none"><canvas id="pc-chart"></canvas></div>
             <div id="pc-body"></div>
           </div>
 
@@ -729,20 +731,25 @@ export async function mount(container) {
         const qEl = content.querySelector('#pc-search');
         const sumEl = content.querySelector('#pc-summary');
         const bodyEl = content.querySelector('#pc-body');
+        const chartWrap = content.querySelector('#pc-chart-wrap');
+        const chartHint = content.querySelector('#pc-chart-hint');
         if (!yEl || !bodyEl) return;
         const esc = s => String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 
-        // Năm có dữ liệu (mới → cũ); mặc định năm hiện tại nếu có, không thì năm mới nhất
-        const years = Array.from(new Set(pcLines.map(l=>l.yr))).filter(y=>y>2000).sort((a,b)=>b-a);
-        const nowY = new Date().getFullYear();
-        if (!years.length) years.push(nowY);
-        yEl.innerHTML = years.map(y=>`<option value="${y}">Năm ${y}</option>`).join('');
-        yEl.value = String(years.includes(nowY) ? nowY : years[0]);
+        // CHỈ thống kê sản phẩm CÓ VỐN (> 0). Sản phẩm chưa có vốn bỏ qua.
+        const lines = pcLines.filter(l => l.unitCost > 0);
+
+        let _pcChart = null;
+
+        // Năm có dữ liệu (mới → cũ) + "Tất cả"
+        const years = Array.from(new Set(lines.map(l=>l.yr))).filter(y=>y>2000).sort((a,b)=>b-a);
+        yEl.innerHTML = '<option value="0">Tất cả năm</option>' + years.map(y=>`<option value="${y}">Năm ${y}</option>`).join('');
+        yEl.value = '0';
         mEl.value = '0';
 
-        // Danh sách model (theo toàn bộ dữ liệu, ổn định)
+        // Danh sách model (chỉ model có vốn)
         const modelProfit = {};
-        pcLines.forEach(l=>{ modelProfit[l.base] = (modelProfit[l.base]||0) + l.profit; });
+        lines.forEach(l=>{ modelProfit[l.base] = (modelProfit[l.base]||0) + l.profit; });
         const models = Object.keys(modelProfit).sort((a,b)=> (a||'').localeCompare(b||'','vi'));
         modEl.innerHTML = '<option value="">— Tất cả model —</option>' + models.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('');
 
@@ -750,14 +757,42 @@ export async function mount(container) {
           const model = modEl.value;
           if (!model) { cfgEl.innerHTML = '<option value="">Tất cả cấu hình</option>'; cfgEl.disabled = true; return; }
           cfgEl.disabled = false;
-          const cfgs = Array.from(new Set(pcLines.filter(l=>l.base===model).map(l=>l.name))).sort((a,b)=>a.localeCompare(b,'vi'));
+          const cfgs = Array.from(new Set(lines.filter(l=>l.base===model).map(l=>l.name))).sort((a,b)=>a.localeCompare(b,'vi'));
           cfgEl.innerHTML = '<option value="">Tất cả cấu hình</option>' + cfgs.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');
+        }
+
+        async function drawChart(points, title){
+          if (!chartWrap) return;
+          try { await loadChartJs(); } catch(e){ chartWrap.style.display='none'; return; }
+          const canvas = content.querySelector('#pc-chart'); if (!canvas) return;
+          try { if (_pcChart) _pcChart.destroy(); } catch(_){}
+          _pcChart = null;
+          const fmtD = ms => { const d=new Date(ms),p=n=>String(n).padStart(2,'0'); return p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear(); };
+          const labels = points.map(p=>fmtD(p.ms));
+          _pcChart = new Chart(canvas.getContext('2d'), {
+            type:'line',
+            data:{ labels, datasets:[
+              { label:'Giá vốn', data:points.map(p=>p.unitCost), borderColor:'#f44336', backgroundColor:'#f44336', tension:0, pointRadius:4, pointHoverRadius:6, fill:false },
+              { label:'Giá bán', data:points.map(p=>p.unitPrice), borderColor:'#2196F3', backgroundColor:'#2196F3', tension:0, pointRadius:3, borderDash:[5,4], fill:false }
+            ]},
+            options:{ responsive:true, maintainAspectRatio:false,
+              plugins:{ legend:{position:'top'},
+                title:{ display:true, text:title, font:{size:13} },
+                tooltip:{ callbacks:{
+                  title: items => { const i=items[0].dataIndex; const p=points[i]; return fmtD(p.ms)+' · SL '+p.qty; },
+                  label: ctx => ctx.dataset.label+': '+formatVND(ctx.parsed.y),
+                  afterBody: items => { const i=items[0].dataIndex; const p=points[i]; return 'Lợi nhuận: '+formatVND(p.profit); }
+                } } },
+              scales:{ y:{ beginAtZero:true, ticks:{ callback:v=> v>=1e6?(v/1e6).toFixed(1)+'M':v>=1e3?(v/1e3).toFixed(0)+'K':v } } }
+            }
+          });
+          chartWrap.style.display='block'; if (chartHint) chartHint.style.display='block';
         }
 
         function render(){
           const year = +yEl.value, month = +mEl.value, model = modEl.value, cfg = cfgEl.value;
           const q = (qEl.value||'').trim().toLowerCase();
-          const sel = pcLines.filter(l=> l.yr===year
+          const sel = lines.filter(l=> (year===0 || l.yr===year)
             && (month===0 || l.mo===month)
             && (!model || l.base===model)
             && (!cfg || l.name===cfg)
@@ -778,7 +813,8 @@ export async function mount(container) {
           const tCost = rows.reduce((s,r)=>s+r.totCost,0);
           const tNet = rows.reduce((s,r)=>s+r.net,0);
           const tProfit = rows.reduce((s,r)=>s+r.profit,0);
-          const lbl = (month===0 ? ('Năm '+year) : ('Tháng '+month+'/'+year));
+          const yLbl = year===0 ? 'Tất cả năm' : ('Năm '+year);
+          const lbl = (month===0 ? yLbl : ('Tháng '+month+(year===0?'':'/'+year)));
 
           sumEl.innerHTML = `<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:8px">
             <div class="st-row"><span class="st-label">Số lượng bán</span><span class="st-val">${tQty}</span></div>
@@ -787,13 +823,24 @@ export async function mount(container) {
             <div class="st-row"><span class="st-label">Lợi nhuận</span><span class="st-val ${tProfit>=0?'green':'red'}">${formatVND(tProfit)}</span></div>
           </div>`;
 
-          if (!rows.length) { bodyEl.innerHTML = `<p style="color:#888;padding:8px">Không có dữ liệu bán — ${lbl}.</p>`; return; }
+          // Biểu đồ giá vốn theo từng thời điểm bán — chỉ khi đã chọn 1 cấu hình cụ thể
+          if (cfg) {
+            const pts = sel.slice().sort((a,b)=> a.ms - b.ms);
+            if (pts.length) drawChart(pts, cfg + ' — ' + lbl);
+            else { if (_pcChart){ try{_pcChart.destroy();}catch(_){} _pcChart=null; } chartWrap.style.display='none'; if(chartHint) chartHint.style.display='none'; }
+          } else {
+            if (_pcChart){ try{_pcChart.destroy();}catch(_){} _pcChart=null; }
+            chartWrap.style.display='none'; if(chartHint) chartHint.style.display='none';
+          }
+
+          if (!rows.length) { bodyEl.innerHTML = `<p style="color:#888;padding:8px">Không có sản phẩm có vốn — ${lbl}. ${cfg?'':'(Chọn 1 cấu hình để xem biểu đồ giá vốn theo thời điểm bán.)'}</p>`; return; }
 
           const trows = rows.map(r=>{
             const src = r.ext && !r.anyInv ? '<span class="cat-badge" style="background:#fff3e0;color:#e65100">Ngoài kho</span>'
                       : r.ext && r.anyInv ? '<span class="cat-badge" style="background:#f3e5f5;color:#6a1b9a">Kho+ngoài</span>'
                       : '<span class="cat-badge">Trong kho</span>';
-            return `<tr>
+            const canChart = !cfg;
+            return `<tr${canChart?' class="pc-rowsel" data-name="'+esc(r.name).replace(/"/g,'&quot;')+'" data-base="'+esc(r.base).replace(/"/g,'&quot;')+'" style="cursor:pointer"':''}>
               <td>${esc(r.base)}</td>
               <td>${esc(r.cfg||'(mặc định)')}</td>
               <td style="text-align:center">${src}</td>
@@ -805,25 +852,6 @@ export async function mount(container) {
             </tr>`;
           }).join('');
 
-          let monthlyHtml = '';
-          // Nếu chọn 1 cấu hình cụ thể & đang xem Cả năm → thêm bảng theo 12 tháng
-          if (cfg && month===0) {
-            const mAgg = Array.from({length:12}, ()=>({qty:0,cost:0,net:0,profit:0}));
-            sel.forEach(l=>{ const g=mAgg[l.mo-1]; g.qty+=l.qty; g.cost+=l.totCost; g.net+=l.net; g.profit+=l.profit; });
-            const mrows = mAgg.map((g,i)=> (g.qty||g.net) ? `<tr>
-                <td>Tháng ${i+1}</td>
-                <td style="text-align:center">${g.qty}</td>
-                <td style="text-align:right">${formatVND(g.cost)}</td>
-                <td style="text-align:right">${formatVND(g.net)}</td>
-                <td style="text-align:right;color:${g.profit>=0?'#4CAF50':'#f44336'}">${formatVND(g.profit)}</td>
-              </tr>` : '').join('');
-            if (mrows) monthlyHtml = `<div style="margin-top:14px;font-weight:600;color:#555">Chi tiết 12 tháng — ${esc(cfg)} (${year})</div>
-              <table class="st-tbl" style="margin-top:6px">
-                <thead><tr><th>Tháng</th><th style="text-align:center">SL</th><th style="text-align:right">Giá vốn</th><th style="text-align:right">Doanh thu</th><th style="text-align:right">Lợi nhuận</th></tr></thead>
-                <tbody>${mrows}</tbody>
-              </table>`;
-          }
-
           bodyEl.innerHTML = `<div style="overflow-x:auto"><table class="st-tbl">
             <thead><tr>
               <th>Model</th><th>Cấu hình</th><th style="text-align:center">Nguồn</th>
@@ -831,8 +859,16 @@ export async function mount(container) {
               <th style="text-align:right">Tổng giá vốn</th><th style="text-align:right">Doanh thu</th><th style="text-align:right">Lợi nhuận</th>
             </tr></thead>
             <tbody>${trows}</tbody>
-          </table></div>` + monthlyHtml
-          + (rows.length>=2 ? `<div style="margin-top:6px;font-size:12px;color:#888">${rows.length} cấu hình · ${lbl}</div>` : '');
+          </table></div>`
+          + `<div style="margin-top:6px;font-size:12px;color:#888">${rows.length} cấu hình · ${lbl}${cfg?'':' · bấm 1 dòng để xem biểu đồ giá vốn theo thời điểm bán'}</div>`;
+
+          // Bấm vào 1 dòng để chọn cấu hình đó → vẽ biểu đồ
+          bodyEl.querySelectorAll('.pc-rowsel').forEach(tr=>tr.addEventListener('click',()=>{
+            const nm = tr.getAttribute('data-name'), bs = tr.getAttribute('data-base');
+            if (modEl.value !== bs){ modEl.value = bs; fillCfg(); }
+            cfgEl.value = nm; render();
+            chartWrap && chartWrap.scrollIntoView({behavior:'smooth',block:'nearest'});
+          }));
         }
 
         fillCfg();
