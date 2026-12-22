@@ -1,4 +1,4 @@
-// modules/stats.js - Thong ke v14 (nhan gia ban tren / gia von duoi, khong de nhau)
+// modules/stats.js - Thong ke v15 (nhan so giu phan le: 13.8tr thay vi 14tr)
 import { registerRoute } from '../core/router.js';
 import { getAll } from '../core/db.js';
 import { formatVND } from '../core/ui.js';
@@ -768,7 +768,7 @@ export async function mount(container) {
           try { if (_pcChart) _pcChart.destroy(); } catch(_){}
           _pcChart = null;
           const fmtD = ms => { const d=new Date(ms),p=n=>String(n).padStart(2,'0'); return p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear(); };
-          const fmtShort = v => v>=1e6?(v/1e6).toFixed(v>=1e7?0:1)+'tr':v>=1e3?(v/1e3).toFixed(0)+'K':String(v||0);
+          const fmtShort = v => { if(v>=1e6){ const m=v/1e6; return (Number.isInteger(m)?String(m):m.toFixed(1))+'tr'; } return v>=1e3?(v/1e3).toFixed(0)+'K':String(v||0); };
           const labels = points.map(p=>fmtD(p.ms));
           // Plugin: ghi số ngay tại mỗi mốc (giá vốn phía trên, giá bán phía dưới)
           const dataLabelPlugin = {
