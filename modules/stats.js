@@ -1,4 +1,4 @@
-// modules/stats.js - Thong ke v15 (nhan so giu phan le: 13.8tr thay vi 14tr)
+// modules/stats.js - Thong ke v16 (them so phieu + tien tra gop vao panel ban hang)
 import { registerRoute } from '../core/router.js';
 import { getAll } from '../core/db.js';
 import { formatVND } from '../core/ui.js';
@@ -449,6 +449,12 @@ export async function mount(container) {
       }
       const saleProfit = saleRevenue - saleCapital;
 
+      // ── Trả góp (payMethod != cash) ──
+      const _isInstl   = s => s.payMethod && s.payMethod !== 'cash';
+      const instlF     = saleF.filter(_isInstl);
+      const instlCount = instlF.length;
+      const instlAmt   = instlF.reduce((a,x)=>a+(x.total||0),0);
+
       // ── Inventory ──
       _lowStock = products
         .filter(p=>(p.stock??0)<=3 && !p.deletedAt)
@@ -610,6 +616,8 @@ export async function mount(container) {
             <div class="st-row"><span class="st-label">&#272;&#227; thu</span><span class="st-val green">${formatVND(salePaid)}</span></div>
             <div class="st-row"><span class="st-label">C&#242;n n&#7907;</span><span class="st-val ${saleDebt>0?'red':''}">${formatVND(Math.max(0,saleDebt))}</span></div>
             <div class="st-row"><span class="st-label">S&#7889; &#273;&#417;n h&#224;ng</span><span class="st-val">${saleF.length}</span></div>
+            <div class="st-row" style="border-top:1px dashed #ddd;margin-top:4px;padding-top:8px"><span class="st-label">&#128197; S&#7889; phi&#7871;u tr&#7843; g&#243;p</span><span class="st-val">${instlCount}</span></div>
+            <div class="st-row"><span class="st-label">&#128197; Ti&#7873;n kh&#225;ch tr&#7843; g&#243;p</span><span class="st-val blue">${formatVND(instlAmt)}</span></div>
             <div style="margin-top:10px;padding-top:8px;border-top:1px dashed #ddd">
               <div style="font-weight:700;font-size:12px;color:#555;margin-bottom:5px">Ph&#226;n lo&#7841;i s&#7843;n ph&#7849;m</div>
               <table class="st-tbl" style="margin-top:0">
