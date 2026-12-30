@@ -1,4 +1,4 @@
-// modules/stats.js - Thong ke v17 (gom thanh tab menu: mo phan nao xem phan do)
+// modules/stats.js - Thong ke v18 (tong loi nhuan moi chi nhanh + tru chi phi = loi nhuan cuoi)
 import { registerRoute } from '../core/router.js';
 import { getAll } from '../core/db.js';
 import { formatVND } from '../core/ui.js';
@@ -348,9 +348,17 @@ export async function mount(container) {
     const { from, to } = getPeriodRange(period);
 
     try {
-      const [repairs, sales, products, categories, users] = await Promise.all([
-        getAll('repairs'), getAll('sales'), getAll('products'), getAll('categories'), getAll('users')
+      const [repairs, sales, products, categories, users, expenses] = await Promise.all([
+        getAll('repairs'), getAll('sales'), getAll('products'), getAll('categories'), getAll('users'), getAll('expenses')
       ]);
+
+      // ── Chi phí hoạt động trong kỳ ──
+      const expenseTotal = (expenses||[]).reduce((s,x)=>{
+        if (x.deletedAt || !x.date) return s;
+        const t = new Date(String(x.date)+'T00:00:00').getTime();
+        if (isNaN(t) || !inRange(t, from, to)) return s;
+        return s + (Number(x.amount)||0);
+      }, 0);
 
       const repF  = repairs.filter(r => !r.deletedAt && inRange(repMs(r), from, to));
       const saleF = sales.filter(s   => !s.deletedAt && inRange(saleMs(s), from, to));
@@ -584,17 +592,21 @@ export async function mount(container) {
             <div class="st-chart-wrap"><canvas id="st-chart"></canvas></div>
           </div>
 
-          ${_isCT ? `
-          <!-- TONG LOI NHUAN (CAN THO) -->
+          <!-- TONG LOI NHUAN (moi chi nhanh) -->
           <div class="st-panel st-full" data-group="tong" style="background:linear-gradient(135deg,#ecfdf5,#eff6ff);border:1px solid #bbf7d0">
-            <h3>&#128176; T&#7893;ng l&#7907;i nhu&#7853;n (S&#7917;a ch&#7919;a + B&#225;n h&#224;ng) &mdash; ${lbl}</h3>
-            <div class="st-row" style="padding-top:6px;border-bottom:1px dashed #cbd5e1">
-              <span class="st-label" style="font-weight:700;font-size:15px">T&#7893;ng l&#7907;i nhu&#7853;n</span>
-              <span class="st-val ${(repProfit+saleProfit)>=0?'green':'red'}" style="font-size:22px;font-weight:800">${formatVND(repProfit+saleProfit)}</span>
-            </div>
+            <h3>&#128176; T&#7893;ng l&#7907;i nhu&#7853;n &mdash; ${lbl}</h3>
             <div class="st-row"><span class="st-label">&bull; L&#7907;i nhu&#7853;n s&#7917;a ch&#7919;a</span><span class="st-val ${repProfit>=0?'green':'red'}">${formatVND(repProfit)}</span></div>
             <div class="st-row"><span class="st-label">&bull; L&#7907;i nhu&#7853;n b&#225;n h&#224;ng</span><span class="st-val ${saleProfit>=0?'green':'red'}">${formatVND(saleProfit)}</span></div>
-          </div>` : ''}
+            <div class="st-row" style="border-top:1px dashed #cbd5e1;margin-top:4px;padding-top:8px">
+              <span class="st-label" style="font-weight:600">L&#7907;i nhu&#7853;n g&#7897;p (S&#7917;a + B&#225;n)</span>
+              <span class="st-val ${(repProfit+saleProfit)>=0?'green':'red'}" style="font-size:15px">${formatVND(repProfit+saleProfit)}</span>
+            </div>
+            <div class="st-row"><span class="st-label">&bull; Chi ph&#237; ho&#7841;t &#273;&#7897;ng</span><span class="st-val red">-${formatVND(expenseTotal)}</span></div>
+            <div class="st-row" style="padding-top:8px;border-top:2px solid #86efac;margin-top:4px">
+              <span class="st-label" style="font-weight:700;font-size:15px">L&#7907;i nhu&#7853;n cu&#7889;i c&#249;ng</span>
+              <span class="st-val ${(repProfit+saleProfit-expenseTotal)>=0?'green':'red'}" style="font-size:22px;font-weight:800">${formatVND(repProfit+saleProfit-expenseTotal)}</span>
+            </div>
+          </div>
 
           <!-- SUA CHUA -->
           <div class="st-panel" data-group="sua">
