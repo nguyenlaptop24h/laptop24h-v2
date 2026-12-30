@@ -1,4 +1,4 @@
-// modules/stats.js - Thong ke v16 (them so phieu + tien tra gop vao panel ban hang)
+// modules/stats.js - Thong ke v17 (gom thanh tab menu: mo phan nao xem phan do)
 import { registerRoute } from '../core/router.js';
 import { getAll } from '../core/db.js';
 import { formatVND } from '../core/ui.js';
@@ -48,7 +48,11 @@ export async function mount(container) {
 .st-pg button:disabled{opacity:0.4;cursor:default;}
 .st-pg span{font-size:13px;color:#666;}
 .st-chart-wrap{position:relative;height:260px;width:100%;}
-@media(max-width:600px){.st-grid{grid-template-columns:1fr;}.st-chart-wrap{height:200px;}}
+.st-tabs{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;position:sticky;top:0;z-index:5;background:#fafafa;padding:4px 0 8px;}
+.st-tab{padding:8px 14px;border:1px solid #e0e0e0;background:#fff;border-radius:8px;cursor:pointer;font-size:14px;font-weight:600;color:#555;white-space:nowrap;}
+.st-tab:hover{background:#f0f7ff;}
+.st-tab.active{background:#2196F3;color:#fff;border-color:#2196F3;box-shadow:0 2px 6px rgba(33,150,243,.3);}
+@media(max-width:600px){.st-grid{grid-template-columns:1fr;}.st-chart-wrap{height:200px;}.st-tab{flex:1 1 40%;text-align:center;font-size:13px;padding:8px 6px;}}
 </style>
     <div class="module-header">
       <h2>Th&#7889;ng k&#234;</h2>
@@ -92,6 +96,7 @@ export async function mount(container) {
   singleEl.value = todayStr;
 
   let _lowStock      = [];
+  let _stTab         = 'tong';
   let _curPage       = 1;
   let _chartInstance = null;
   let _techChartInstance = null;
@@ -565,15 +570,23 @@ export async function mount(container) {
       content.innerHTML = `
         <div class="st-grid">
 
+          <div class="st-tabs" id="st-tabs">
+            <button class="st-tab" data-tab="tong">&#128200; T&#7893;ng quan</button>
+            <button class="st-tab" data-tab="sua">&#128295; S&#7917;a ch&#7919;a</button>
+            <button class="st-tab" data-tab="ban">&#128187; B&#225;n h&#224;ng</button>
+            <button class="st-tab" data-tab="kho">&#128230; Kho h&#224;ng</button>
+            <button class="st-tab" data-tab="von">&#128178; Gi&#225; v&#7889;n SP</button>
+          </div>
+
           <!-- BIEU DO -->
-          <div class="st-panel st-full">
+          <div class="st-panel st-full" data-group="tong">
             <h3>&#128200; Bi&#7875;u &#273;&#7891; l&#7907;i nhu&#7853;n &mdash; ${lbl} <span style="font-weight:400;font-size:11px;color:#888">(b&#7845;m v&#224;o c&#7897;t &#273;&#7875; xem chi ti&#7871;t ng&#224;y &#273;&#243;)</span></h3>
             <div class="st-chart-wrap"><canvas id="st-chart"></canvas></div>
           </div>
 
           ${_isCT ? `
           <!-- TONG LOI NHUAN (CAN THO) -->
-          <div class="st-panel st-full" style="background:linear-gradient(135deg,#ecfdf5,#eff6ff);border:1px solid #bbf7d0">
+          <div class="st-panel st-full" data-group="tong" style="background:linear-gradient(135deg,#ecfdf5,#eff6ff);border:1px solid #bbf7d0">
             <h3>&#128176; T&#7893;ng l&#7907;i nhu&#7853;n (S&#7917;a ch&#7919;a + B&#225;n h&#224;ng) &mdash; ${lbl}</h3>
             <div class="st-row" style="padding-top:6px;border-bottom:1px dashed #cbd5e1">
               <span class="st-label" style="font-weight:700;font-size:15px">T&#7893;ng l&#7907;i nhu&#7853;n</span>
@@ -584,7 +597,7 @@ export async function mount(container) {
           </div>` : ''}
 
           <!-- SUA CHUA -->
-          <div class="st-panel">
+          <div class="st-panel" data-group="sua">
             <h3 class="rep-hdr">&#128295; S&#7917;a ch&#7919;a &mdash; ${lbl}</h3>
             <div class="st-row"><span class="st-label">Doanh thu</span><span class="st-val blue">${formatVND(repRevenue)}</span></div>
             <div class="st-row"><span class="st-label">V&#7889;n linh ki&#7879;n</span><span class="st-val">${formatVND(repCapital)}</span></div>
@@ -604,7 +617,7 @@ export async function mount(container) {
           </div>
 
           <!-- BAN HANG -->
-          <div class="st-panel">
+          <div class="st-panel" data-group="ban">
             <h3 class="sale-hdr">&#128187; B&#225;n h&#224;ng &mdash; ${lbl}</h3>
             <div class="st-row"><span class="st-label">Doanh thu (gi&#225; b&#225;n)</span><span class="st-val blue">${formatVND(saleGross)}</span></div>
             <div class="st-row"><span class="st-label">Gi&#225; v&#7889;n h&#224;ng b&#225;n</span><span class="st-val">${formatVND(saleCapital)}</span></div>
@@ -632,7 +645,7 @@ export async function mount(container) {
 
           <!-- KY THUAT VIEN (ẩn ở Cần Thơ) -->
           ${_isCT ? '' : `
-          <div class="st-panel st-full">
+          <div class="st-panel st-full" data-group="sua">
             <h3>&#128104;&#8205;&#128295; Th&#7889;ng k&#234; k&#7929; thu&#7853;t vi&#234;n &mdash; ${lbl}</h3>
             <div style="font-size:12px;color:#888;margin:-4px 0 6px">Bi&#7875;u &#273;&#7891; l&#7907;i nhu&#7853;n 6 th&#225;ng g&#7847;n nh&#7845;t</div>
             <div class="st-chart-wrap"><canvas id="st-tech-chart"></canvas></div>
@@ -650,7 +663,7 @@ export async function mount(container) {
           </div>`}
 
           <!-- KHO HANG -->
-          <div class="st-panel st-full">
+          <div class="st-panel st-full" data-group="kho">
             <h3>&#128230; Kho h&#224;ng &mdash; H&#224;ng s&#7855;p h&#7871;t (&#8804;3)</h3>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
               <div class="st-row"><span class="st-label">S&#7889; s&#7843;n ph&#7849;m s&#7855;p h&#7871;t</span><span class="st-val ${_lowStock.length>0?'red':'green'}">${_lowStock.length} s&#7843;n ph&#7849;m</span></div>
@@ -660,7 +673,7 @@ export async function mount(container) {
           </div>
 
           <!-- HANG CON TON THEO DANH MUC -->
-          <div class="st-panel st-full">
+          <div class="st-panel st-full" data-group="kho">
             <h3>&#128230; H&#224;ng c&#242;n t&#7891;n &mdash; ph&#226;n lo&#7841;i theo danh m&#7909;c</h3>
             <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px;">
               <div class="st-row"><span class="st-label">M&#7863;t h&#224;ng c&#242;n t&#7891;n</span><span class="st-val">${invItems}</span></div>
@@ -677,7 +690,7 @@ export async function mount(container) {
           </div>
 
           <!-- GIA VON THEO SAN PHAM -->
-          <div class="st-panel st-full">
+          <div class="st-panel st-full" data-group="von">
             <h3>&#128178; Gi&#225; v&#7889;n theo s&#7843;n ph&#7849;m <span style="font-weight:400;font-size:11px;color:#888">(g&#7891;m h&#224;ng b&#225;n ngo&#224;i kho &middot; th&#7889;ng k&#234; theo th&#225;ng / n&#259;m)</span></h3>
             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 10px">
               <select id="pc-year" class="search-input" style="width:110px"></select>
@@ -698,7 +711,7 @@ export async function mount(container) {
             <div id="pc-body"></div>
           </div>
 
-          <div class="st-panel st-full">
+          <div class="st-panel st-full" data-group="sua">
             <h3>📋 Lịch sử tạo / cập nhật phiếu sửa</h3>
             <div id="rh-period" style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 2px">
               <button class="btn btn--primary rh-p" data-p="today">Hôm nay</button>
@@ -917,6 +930,19 @@ export async function mount(container) {
       renderLowStockTable(1);
       renderRevenueChart(repF, saleF, from, to, productByKey);
       renderTechChart(repairs, users);
+
+      // ── Tab menu: chỉ mở phần đang chọn ──
+      function applyStTab(){
+        const panels = content.querySelectorAll('.st-panel[data-group]');
+        // nếu tab hiện không còn (vd ẩn ở CN) thì về 'tong'
+        const groups = new Set(Array.from(panels).map(p=>p.dataset.group));
+        if (!groups.has(_stTab)) _stTab = 'tong';
+        content.querySelectorAll('.st-tab').forEach(b=> b.classList.toggle('active', b.dataset.tab===_stTab));
+        panels.forEach(p=>{ p.style.display = (p.dataset.group===_stTab) ? '' : 'none'; });
+        try { window.dispatchEvent(new Event('resize')); } catch(_){}
+      }
+      content.querySelectorAll('.st-tab').forEach(b=> b.addEventListener('click', ()=>{ _stTab = b.dataset.tab; applyStTab(); }));
+      applyStTab();
 
     } catch (e) {
       content.innerHTML = `<p style="padding:1rem;color:red">L&#7895;i: ${e.message}</p>`;
